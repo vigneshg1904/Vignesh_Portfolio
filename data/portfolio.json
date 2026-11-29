@@ -16,7 +16,7 @@
       "humanoid robotics"
     ],
     "tagline": "From control panels to prosthetic hands, I build electrical systems that hold up in the real world.",
-    "aboutLead": "A diploma foundation, a degree in progress, and a habit of getting my hands on the hardware.",
+    "aboutLead": "A diploma foundation, a degree in progress, and a habit of getting my hands on the *hardware*.",
     "about": "I'm a B.E. Electrical and Electronics Engineering student at K. Ramakrishnan College of Technology, Trichy, after completing my diploma with 94%. I've wired industrial control panels, helped build a humanoid robot, and led the electrical team of a solar electric vehicle. Most recently I co-invented a smart myoelectric prosthetic hand, now a published patent application. I'm looking for an entry-level role in embedded systems or industrial automation.",
     "location": "Trichy, Tamil Nadu, India",
     "email": "vigneshg1904@gmail.com",
@@ -27,7 +27,8 @@
     "photo": "",
     "resume": "assets/resume/Vignesh_G_Resume.pdf",
     "linkedin": "",
-    "github": ""
+    "github": "",
+    "now": ""
   },
   "stats": [
     {
@@ -117,7 +118,10 @@
       "title": "Smart Myoelectric Prosthetic Hand with Tactile Sensing and Motorized Finger Actuation",
       "detail": "Co-inventor. Grew out of our final-year EMG-controlled prosthetic hand project.",
       "number": "202641132059 A",
-      "date": "13 Nov 2026"
+      "date": "13 Nov 2026",
+      "visual": "document",
+      "numberLabel": "Application no.",
+      "dateLabel": "Published"
     }
   ],
   "projects": [
@@ -143,7 +147,8 @@
       ],
       "images": [],
       "link": "",
-      "video": ""
+      "video": "",
+      "category": "Biomedical"
     },
     {
       "title": "Solar electric vehicle — SEVC 2026",
@@ -163,7 +168,8 @@
       ],
       "images": [],
       "link": "",
-      "video": ""
+      "video": "",
+      "category": "EV systems"
     },
     {
       "title": "LoRa ambulance alert system",
@@ -187,7 +193,8 @@
       ],
       "images": [],
       "link": "",
-      "video": ""
+      "video": "",
+      "category": "Embedded systems"
     },
     {
       "title": "Wi-Fi enabled BMS monitoring",
@@ -207,7 +214,8 @@
       ],
       "images": [],
       "link": "",
-      "video": ""
+      "video": "",
+      "category": "Embedded systems"
     }
   ],
   "experience": [
@@ -291,12 +299,16 @@
     {
       "title": "Power Electronics Applications in Power Systems",
       "issuer": "NPTEL",
-      "year": ""
+      "year": "",
+      "image": "",
+      "link": ""
     },
     {
       "title": "Fundamentals of Electronic Device Fabrication",
       "issuer": "NPTEL",
-      "year": ""
+      "year": "",
+      "image": "",
+      "link": ""
     }
   ],
   "workshops": [
@@ -314,5 +326,15 @@
   "languages": [
     "Tamil",
     "English"
-  ]
+  ],
+  "headings": {
+    "journey": "From first circuit to *published patent*.",
+    "journeyNote": "The milestones that shaped how I work — scroll and follow the gold line.",
+    "work": "Things I've *built*.",
+    "workNote": "Tap any project for the full story, photos and the tools behind it.",
+    "experience": "On the *shop floor*.",
+    "skills": "The *toolkit*.",
+    "education": "Always *learning*.",
+    "contact": "Let's build something."
+  }
 }
