@@ -24,10 +24,12 @@
         name: T('Full name'), monogram: T('Monogram (initials)'), title: T('Title'),
         roles: T('Rotating roles in hero', { type: 'tags', help: 'Comma separated. Shown after "Building …"' }),
         tagline: T('Tagline', { type: 'textarea' }),
-        aboutLead: T('About — big opening line', { type: 'textarea' }),
+        focus: T('Focus (About section)', { type: 'tags', help: 'Comma separated' }),
+        now: T('Now — what you are working on', { type: 'textarea', help: 'Shown under the buttons in the hero. Leave empty to hide.' }),
+        aboutLead: T('About — big opening line', { type: 'textarea', help: 'Wrap words in *stars* to make them gold italic.' }),
         about: T('About — paragraph', { type: 'textarea', help: 'Blank lines start new paragraphs.' }),
         photo: T('Profile photo (optional — replaces monogram in the seal)', { type: 'image' }),
-        resume: T('Résumé PDF', { type: 'file', accept: 'application/pdf' }),
+        resume: T('Resume PDF', { type: 'file', accept: 'application/pdf' }),
         available: T('Show availability badge', { type: 'bool' }),
         availableText: T('Availability text'),
         location: T('Location'), email: T('Email'), phone: T('Phone'),
@@ -38,8 +40,8 @@
     },
     stats: {
       label: 'Numbers band', type: 'list', title: 'label',
-      item: { value: T('Number', { type: 'number' }), decimals: T('Decimal places', { type: 'number' }), suffix: T('Suffix (%, +)'), label: T('Label') },
-      template: { value: 0, decimals: 0, suffix: '', label: 'New stat' },
+      item: { value: T('Number', { type: 'number' }), auto: T('Or count automatically', { type: 'select', options: ['', 'projects', 'experience', 'certifications'] }), decimals: T('Decimal places', { type: 'number' }), suffix: T('Suffix (%, +)'), label: T('Label') },
+      template: { value: 0, auto: '', decimals: 0, suffix: '', label: 'New stat' },
     },
     timeline: {
       label: 'Journey timeline', type: 'list', title: 'title', sub: 'year',
@@ -48,13 +50,20 @@
     },
     highlights: {
       label: 'Highlight (patent, award)', type: 'list', title: 'title',
-      item: { kind: T('Kind (shown on the seal)'), title: T('Title', { type: 'textarea' }), detail: T('Detail', { type: 'textarea' }), number: T('Number / ID'), date: T('Date') },
-      template: { kind: 'Award', title: 'New highlight', detail: '', number: '', date: '' },
+      item: {
+        kind: T('Kind (shown on the seal)'), title: T('Title', { type: 'textarea' }), detail: T('Detail', { type: 'textarea' }),
+        visual: T('Seal centre', { type: 'select', options: ['icon', 'document', 'radar'] }),
+        icon: T('Seal icon', { type: 'select', options: ['chip', 'bolt', 'antenna', 'battery', 'hand', 'sun', 'robot', 'gear'] }),
+        numberLabel: T('First detail — label', { ph: 'Location' }), number: T('First detail — value'),
+        dateLabel: T('Second detail — label', { ph: 'Duration' }), date: T('Second detail — value'),
+      },
+      template: { kind: 'Award', title: 'New highlight', detail: '', icon: 'chip', numberLabel: '', number: '', dateLabel: 'Date', date: '' },
     },
     projects: {
       label: 'Projects', type: 'list', title: 'title', sub: 'year',
       item: {
         title: T('Title'), badge: T('Badge on cover'), role: T('Your role'), year: T('Year'),
+        category: T('Category', { help: 'Projects with the same category are grouped by the filter buttons.' }),
         icon: T('Cover icon (used when no images)', { type: 'select', options: ['chip', 'hand', 'sun', 'battery', 'antenna', 'robot', 'bolt', 'gear'] }),
         summary: T('Summary', { type: 'textarea' }),
         tools: T('Tools', { type: 'tags', help: 'Comma separated' }),
@@ -62,7 +71,7 @@
         images: T('Images (first one is the cover)', { type: 'images' }),
         link: T('Project link (GitHub, demo)'), video: T('Video link (YouTube embeds automatically)'),
       },
-      template: { title: 'New project', badge: '', role: '', year: String(new Date().getFullYear()), icon: 'chip', summary: '', tools: [], points: [], images: [], link: '', video: '' },
+      template: { title: 'New project', category: '', badge: '', role: '', year: String(new Date().getFullYear()), icon: 'chip', summary: '', tools: [], points: [], images: [], link: '', video: '' },
     },
     experience: {
       label: 'Experience', type: 'list', title: 'company', sub: 'period',
@@ -81,8 +90,8 @@
     },
     certifications: {
       label: 'Certifications', type: 'list', title: 'title',
-      item: { title: T('Title'), issuer: T('Issuer'), year: T('Year') },
-      template: { title: 'New certification', issuer: '', year: '' },
+      item: { title: T('Title'), issuer: T('Issuer'), year: T('Year'), image: T('Certificate image (photo or scan)', { type: 'image' }), link: T('Credential / verify link (optional)', { ph: 'https://…' }) },
+      template: { title: 'New certification', issuer: '', year: '', image: '', link: '' },
     },
     workshops: {
       label: 'Workshops', type: 'list', title: 'title',
@@ -90,6 +99,15 @@
       template: { title: 'New workshop', year: '', text: '' },
     },
     languages: { label: 'Languages', type: 'tags', help: 'Comma separated' },
+    headings: {
+      label: 'Section titles', type: 'object',
+      fields: {
+        journey: T('Journey title', { help: 'Wrap words in *stars* to make them gold italic.' }), journeyNote: T('Journey note', { type: 'textarea' }),
+        work: T('Projects title'), workNote: T('Projects note', { type: 'textarea' }),
+        experience: T('Experience title'), skills: T('Skills title'), education: T('Education title'),
+        contact: T('Contact headline'),
+      },
+    },
     meta: {
       label: 'Site settings', type: 'object',
       fields: {
