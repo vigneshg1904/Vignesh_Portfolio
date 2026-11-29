@@ -16,6 +16,8 @@
   const has = (v) => v != null && String(v).trim() !== '';
   const resolve = (p) => (p && P.pending[p]) || p || '';
   P.resolve = resolve;
+  const cssVar = (n, f) => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || f;
+  const md = (v) => esc(v).replace(/\*(.+?)\*/g, '<em>$1</em>');
   P.esc = esc;
 
   const I = {
@@ -54,6 +56,8 @@
     save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8M8 21v-7h8v7"/>',
     file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
     logout: '<path d="M15 4h4v16h-4M10 16l-4-4 4-4M6 12h10"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
   };
   const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || I.chip}</svg>`;
   P.ico = ico;
@@ -89,12 +93,12 @@
     }
     const num = String(idx + 1).padStart(2, '0');
     return `<svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="800" height="500" fill="#151513"/>
-      <g stroke="#2c2924" stroke-width="1">${Array.from({ length: 17 }, (_, k) => `<path d="M${k * 50} 0V500"/>`).join('')}${Array.from({ length: 11 }, (_, k) => `<path d="M0 ${k * 50}H800"/>`).join('')}</g>
-      <g fill="none" stroke="#B8862E" stroke-opacity=".55" stroke-width="1.4">${traces}</g>
-      <circle cx="560" cy="250" r="120" fill="#0e0e0d" stroke="#E3B35C" stroke-width="1"/>
-      <g transform="translate(500 190) scale(5)" fill="none" stroke="#E3B35C" stroke-width=".6" stroke-linecap="round" stroke-linejoin="round">${I[icon] || I.chip}</g>
-      <text x="56" y="440" font-family="EB Garamond, Georgia, serif" font-style="italic" font-size="120" fill="#E3B35C" fill-opacity=".9">${num}</text>
+      <rect width="800" height="500" fill="${cssVar('--ink-2', '#151513')}"/>
+      <g stroke="${cssVar('--line', '#2c2924')}" stroke-width="1">${Array.from({ length: 17 }, (_, k) => `<path d="M${k * 50} 0V500"/>`).join('')}${Array.from({ length: 11 }, (_, k) => `<path d="M0 ${k * 50}H800"/>`).join('')}</g>
+      <g fill="none" stroke="${cssVar('--gold-deep', '#B8862E')}" stroke-opacity=".55" stroke-width="1.4">${traces}</g>
+      <circle cx="560" cy="250" r="120" fill="${cssVar('--ink', '#0e0e0d')}" stroke="${cssVar('--gold', '#E3B35C')}" stroke-width="1"/>
+      <g transform="translate(500 190) scale(5)" fill="none" stroke="${cssVar('--gold', '#E3B35C')}" stroke-width=".6" stroke-linecap="round" stroke-linejoin="round">${I[icon] || I.chip}</g>
+      <text x="56" y="440" font-family="${cssVar('--serif', 'Georgia, serif').replace(/"/g, '')}" font-style="italic" font-size="130" fill="${cssVar('--gold', '#E3B35C')}" fill-opacity=".9">${num}</text>
     </svg>`;
   }
   P.cover = cover;
@@ -107,45 +111,87 @@
   /* ---------- section renderers ---------- */
   const R = {};
 
+  /* minimal chip: clean right-angle traces leave all four sides; tap it to power up */
+  function sealBoard(p) {
+    const C = 210, rot = (x, y, deg) => {
+      const t = (deg * Math.PI) / 180, dx = x - C, dy = y - C;
+      return [(C + dx * Math.cos(t) - dy * Math.sin(t)).toFixed(1), (C + dx * Math.sin(t) + dy * Math.cos(t)).toFixed(1)];
+    };
+    const offs = [-45, -15, 15, 45];
+    let traces = '', pads = '', pins = '', pulses = '', n = 0;
+    [0, 90, 180, 270].forEach((deg, side) => {
+      offs.forEach((o, i) => {
+        const x = C + o, up = 22 + (i % 2) * 18, jog = o * 0.7, end = 58 + ((i + side) % 2) * 22;
+        const pts = [[x, 145], [x, 145 - up], [x + jog, 145 - up], [x + jog, end]].map(([px, py]) => rot(px, py, deg));
+        traces += `<path id="st${n}" class="trace" style="--td:${0.35 + n * 0.04}s" d="M${pts.map((q) => q.join(' ')).join(' L')}"/>`;
+        const [ex, ey] = pts[3];
+        pads += `<rect x="${(ex - 4).toFixed(1)}" y="${(ey - 4).toFixed(1)}" width="8" height="8" rx="2" class="pad"/>`;
+        const [px, py] = rot(x, 141, deg);
+        pins += `<rect x="${(px - 2.5).toFixed(1)}" y="${(py - 4).toFixed(1)}" width="5" height="8" rx="1" class="pin" transform="rotate(${deg} ${px} ${py})"/>`;
+        if (i === (side % 2 ? 1 : 2)) pulses += `<circle r="2.6" class="pulse"><animateMotion dur="${2.3 + side * 0.35}s" begin="${side * 0.55}s" repeatCount="indefinite"><mpath href="#st${n}"/></animateMotion></circle>`;
+        n++;
+      });
+    });
+    const mono = esc(p.monogram || (p.name || '?')[0]);
+    const core = has(p.photo)
+      ? `<clipPath id="coreClip"><rect x="152" y="152" width="116" height="116" rx="12"/></clipPath><image href="${esc(resolve(p.photo))}" x="152" y="152" width="116" height="116" preserveAspectRatio="xMidYMid slice" clip-path="url(#coreClip)"/>`
+      : `<text x="${C}" y="${C + 12}" text-anchor="middle" class="chip-t">${mono}</text><text x="${C}" y="${C + 38}" text-anchor="middle" class="chip-s">REV ${new Date().getFullYear()}</text>`;
+    const marks = [[26, 26, 0], [394, 26, 90], [394, 394, 180], [26, 394, 270]].map(([x, y, r]) => `<path class="mark" transform="rotate(${r} ${x} ${y})" d="M${x} ${y + 18} V${y} H${x + 18}"/>`).join('');
+    return `<svg class="seal-board" viewBox="0 0 420 420" role="img" aria-label="Animated circuit chip">
+      ${marks}
+      <rect x="120" y="120" width="180" height="180" rx="34" class="halo"/>
+      ${traces}${pads}${pulses}${pins}
+      <g class="chip-g" role="button" tabindex="0" aria-label="Power up the board">
+        <rect x="145" y="145" width="130" height="130" rx="16" class="chip"/>
+        <circle cx="160" cy="160" r="3" class="pin1"/>
+        ${core}
+      </g>
+    </svg>`;
+  }
+
   R.hero = (d) => {
     const p = d.profile || {};
-    const ring = `${esc(p.title || '')} · ${esc(p.location ? p.location.split(',')[0] : '')} · ${new Date().getFullYear()} ·`;
+    let words = splitWords(p.name || '', true);
+    const n = Array.from(p.name || '').length;
+    const li = words.lastIndexOf('<span class="w">');
+    if (li > 0) words = words.slice(0, li) + '<span class="w last">' + words.slice(li + 16);
+    const name = words.replace(/<\/span>$/, `<span class="ch dot" style="--i:${n}">.</span></span>`);
     return `
       <canvas aria-hidden="true"></canvas>
-      <div class="rules" aria-hidden="true">${[6, 94].map((l, k) => `<i style="left:${l}%;transition-delay:${k * 0.2}s"></i>`).join('')}</div>
       <div class="wrap hero-grid">
         <div>
           ${p.available ? `<div class="avail" data-reveal style="--d:.2s"><b></b>${esc(p.availableText || 'Available')}</div>` : ''}
-          <h1 aria-label="${esc(p.name)}">${splitWords(p.name || '', true)}</h1>
+          <span class="eyebrow hero-eyebrow" data-reveal style="--d:.25s">Curriculum vitae</span>
+          <h1 aria-label="${esc(p.name)}">${name}</h1>
+          <svg class="flourish" viewBox="0 0 320 22" aria-hidden="true"><path d="M2 14 C 50 2, 96 22, 150 12 S 250 3, 318 10"/></svg>
           <div class="role" data-reveal style="--d:.5s">Building <span class="rot">${esc((p.roles || [])[0] || '')}</span></div>
           <p class="tag" data-reveal style="--d:.65s">${esc(p.tagline)}</p>
           <div class="ctas" data-reveal style="--d:.8s">
             <a class="btn btn-gold magnetic" href="#work">View my work ${ico('arrow')}</a>
-            ${has(p.resume) ? `<button class="btn btn-line magnetic" data-resume>View résumé ${ico('eye')}</button>` : ''}
+            ${has(p.resume) ? `<button class="btn btn-line magnetic" data-resume>View resume ${ico('eye')}</button>` : ''}
           </div>
+          ${has(p.now) ? `<div class="now" data-reveal style="--d:.95s"><span><i></i>Now</span><p>${esc(p.now)}</p></div>` : ''}
         </div>
-        <div class="hero-side" data-reveal="scale" style="--d:.4s">
-          <div class="seal">
-            <svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><defs><path id="ringPath" d="M100 100 m-86 0 a86 86 0 1 1 172 0 a86 86 0 1 1 -172 0"/></defs><text><textPath href="#ringPath">${ring}</textPath></text></svg>
-            <div class="orbit"></div>
-            <div class="core">${has(p.photo) ? `<img src="${esc(resolve(p.photo))}" alt="${esc(p.name)}">` : `<span>${esc(p.monogram || (p.name || '?')[0])}</span>`}</div>
-          </div>
-        </div>
+        <div class="hero-side" data-reveal="scale" style="--d:.3s">${sealBoard(p)}<span class="seal-hint">${ico('bolt')} Tap the chip to power it up</span></div>
       </div>
       <a href="#stats" class="scroll-cue" aria-label="Scroll down">Scroll<i></i></a>`;
   };
 
+  const statValue = (d, s) => {
+    if (s.auto && Array.isArray(d[s.auto])) return d[s.auto].length;
+    return Number(s.value) || 0;
+  };
   R.stats = (d) =>
-    `<div class="wrap">${(d.stats || [])
+    `<div class="wrap" data-n="${(d.stats || []).length}" style="--n:${Math.max(1, (d.stats || []).length)}">${(d.stats || [])
       .map(
-        (s, k) => `<div class="stat" data-reveal style="--d:${k * 0.1}s"><div class="n" data-count="${Number(s.value) || 0}" data-dec="${Number(s.decimals) || 0}">0<small>${esc(s.suffix)}</small></div><div class="lb">${esc(s.label)}</div></div>`
+        (s, k) => `<div class="stat" data-reveal style="--d:${k * 0.1}s"><div class="n" data-count="${statValue(d, s)}" data-dec="${Number(s.decimals) || 0}">0<small>${esc(s.suffix)}</small></div><div class="lb">${esc(s.label)}</div></div>`
       )
       .join('')}</div>`;
 
   R.about = (d) => {
     const p = d.profile || {};
     const edu = (d.education || [])[0];
-    const lead = esc(p.aboutLead || '').replace(/(hands on the hardware|hardware)\.?$/i, '<em>$1</em>.');
+    const lead = md(p.aboutLead || '');
     return `<div class="wrap">
       <div class="sec-head"><div data-reveal><span class="eyebrow">About</span><span class="sec-num"> — 01</span></div></div>
       <div class="about-grid">
@@ -154,8 +200,8 @@
           ${esc(p.about).split(/\n+/).map((t) => `<p>${t}</p>`).join('')}
           <dl class="facts">
             ${has(p.location) ? `<div><dt>Based in</dt><dd>${esc(p.location)}</dd></div>` : ''}
-            ${edu ? `<div><dt>Studying</dt><dd>${esc(edu.degree)}, ${esc(edu.field)}</dd></div>` : ''}
-            ${(p.roles || []).length ? `<div><dt>Focus</dt><dd>${esc(p.roles.slice(0, 2).join(', '))}</dd></div>` : ''}
+            ${edu ? `<div><dt>Studying</dt><dd>${esc([edu.degree, edu.field].filter(has).join(', '))}</dd></div>` : ''}
+            ${(p.focus || p.roles || []).length ? `<div><dt>Focus</dt><dd>${esc((p.focus && p.focus.length ? p.focus : p.roles.slice(0, 2)).join(', '))}</dd></div>` : ''}
             ${(d.languages || []).length ? `<div><dt>Languages</dt><dd>${esc(d.languages.join(', '))}</dd></div>` : ''}
           </dl>
         </div>
@@ -163,8 +209,8 @@
   };
 
   R.journey = (d) => `<div class="wrap">
-      <div class="sec-head"><div data-reveal><span class="eyebrow">Journey</span><span class="sec-num"> — 02</span><h2>From first circuit<br>to <em>published patent</em>.</h2></div>
-      <p data-reveal style="--d:.1s">The milestones that shaped how I work — scroll and follow the gold line.</p></div>
+      <div class="sec-head"><div data-reveal><span class="eyebrow">Journey</span><span class="sec-num"> — 02</span><h2>${md((d.headings || {}).journey || 'From first circuit to *published patent*.')}</h2></div>
+      <p data-reveal style="--d:.1s">${esc((d.headings || {}).journeyNote || '')}</p></div>
       <div class="tl">
         <div class="tl-rail" aria-hidden="true"><div class="tl-fill"></div><div class="tl-dot"></div></div>
         ${(d.timeline || [])
@@ -181,24 +227,30 @@
     if (!list.length) return '';
     return `<div class="wrap">${list
       .map(
-        (h) => `<article class="hl" data-reveal="scale">
+        (h) => `<article class="hl" data-reveal="wipe">
         <div class="seal" aria-hidden="true">
           <svg class="ring" viewBox="0 0 200 200"><defs><path id="hlRing" d="M100 100 m-86 0 a86 86 0 1 1 172 0 a86 86 0 1 1 -172 0"/></defs><text><textPath href="#hlRing">${esc(h.kind)} · ${esc(h.date)} ·</textPath></text></svg>
-          <div class="core"><span>✦</span></div>
+          <div class="core">${h.visual === 'document' ? `<div class="doc"><i class="pg"><s></s><s></s><s></s><s></s><s></s></i><em class="stamp">${esc((h.kind || '').split(' ').pop() || 'Published')}</em></div>` : h.visual === 'radar' ? `<div class="radar"><i class="r1"></i><i class="r2"></i><i class="x"></i><i class="y"></i><i class="sweep"></i><b style="--a:38deg;--r:30%;--bd:.35s"></b><b style="--a:145deg;--r:62%;--bd:1.15s"></b><b style="--a:262deg;--r:45%;--bd:2.1s"></b></div>` : `<span class="hl-ico">${ico(h.icon || 'chip')}</span>`}</div>
         </div>
         <div><span class="eyebrow">${esc(h.kind)}</span><h3>${esc(h.title)}</h3><p>${esc(h.detail)}</p>
-          <div class="meta">${has(h.number) ? `<div><span>Application no.</span><b>${esc(h.number)}</b></div>` : ''}${has(h.date) ? `<div><span>Published</span><b>${esc(h.date)}</b></div>` : ''}</div>
+          <div class="meta">${has(h.number) ? `<div><span>${esc(h.numberLabel || 'Application no.')}</span><b>${esc(h.number)}</b></div>` : ''}${has(h.date) ? `<div><span>${esc(h.dateLabel || 'Published')}</span><b>${esc(h.date)}</b></div>` : ''}</div>
         </div></article>`
       )
       .join('')}</div>`;
   };
 
-  R.work = (d) => `<div class="wrap">
-      <div class="sec-head"><div data-reveal><span class="eyebrow">Selected work</span><span class="sec-num"> — 03</span><h2>Things I've <em>built</em>.</h2></div>
-      <p data-reveal style="--d:.1s">Tap any project for the full story, photos and the tools behind it.</p></div>
+  R.work = (d) => {
+    const cats = Array.from(new Set((d.projects || []).map((p) => (p.category || '').trim()).filter(Boolean)));
+    if (P.filter && P.filter !== 'all' && !cats.includes(P.filter)) P.filter = 'all';
+    const f = P.filter || 'all';
+    const bar = cats.length > 1 ? `<div class="filters" role="group" aria-label="Filter projects" data-reveal>${['all', ...cats].map((c) => `<button class="flt ${c === f ? 'on' : ''}" data-filter="${esc(c)}" aria-pressed="${c === f}">${c === 'all' ? 'All work' : esc(c)}<sup>${c === 'all' ? (d.projects || []).length : d.projects.filter((p) => (p.category || '').trim() === c).length}</sup></button>`).join('')}</div>` : '';
+    return `<div class="wrap">
+      <div class="sec-head"><div data-reveal><span class="eyebrow">Selected work</span><span class="sec-num"> — 03</span><h2>${md((d.headings || {}).work || "Things I've *built*.")}</h2></div>
+      <p data-reveal style="--d:.1s">${esc((d.headings || {}).workNote || '')}</p></div>
+      ${bar}
       <div class="proj-grid">${(d.projects || [])
         .map(
-          (p, k) => `<button class="card tilt" data-project="${k}" data-reveal style="--d:${(k % 2) * 0.12}s" aria-label="Open ${esc(p.title)}">
+          (p, k) => `<button class="card tilt ${f !== 'all' && (p.category || '').trim() !== f ? 'gone' : ''}" data-cat="${esc((p.category || '').trim())}" data-project="${k}" data-reveal="wipe" style="--d:${(k % 2) * 0.12}s" aria-label="Open ${esc(p.title)}">
           <div class="cover">${(p.images || []).length ? `<img src="${esc(resolve(p.images[0]))}" alt="" loading="lazy">` : cover((p.title || '') + k, p.icon, k)}${has(p.badge) ? `<span class="badge">${esc(p.badge)}</span>` : ''}</div>
           <div class="body"><div class="row"><span>${esc(p.role)}</span><span>${esc(p.year)}</span></div>
           <h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p>
@@ -206,9 +258,10 @@
           <span class="more">Read the story ${ico('up')}</span></div></button>`
         )
         .join('')}</div></div>`;
+  };
 
   R.experience = (d) => `<div class="wrap">
-      <div class="sec-head"><div data-reveal><span class="eyebrow">Experience</span><span class="sec-num"> — 04</span><h2>On the <em>shop floor</em>.</h2></div></div>
+      <div class="sec-head"><div data-reveal><span class="eyebrow">Experience</span><span class="sec-num"> — 04</span><h2>${md((d.headings || {}).experience || 'On the *shop floor*.')}</h2></div></div>
       <div class="xp">${(d.experience || [])
         .map(
           (x) => `<div class="xp-item" data-reveal><div><div class="when">${esc(x.period)}</div><h3>${esc(x.role)}</h3><div class="co">${esc(x.company)}</div></div>
@@ -220,21 +273,23 @@
     const all = (d.skills || []).flatMap((g) => g.items || []);
     const loop = all.map((s) => `<span>${esc(s)}</span>`).join('');
     return `<div class="wrap">
-      <div class="sec-head"><div data-reveal><span class="eyebrow">Skills</span><span class="sec-num"> — 05</span><h2>The <em>toolkit</em>.</h2></div></div>
+      <div class="sec-head"><div data-reveal><span class="eyebrow">Skills</span><span class="sec-num"> — 05</span><h2>${md((d.headings || {}).skills || 'The *toolkit*.')}</h2></div></div>
       <div class="sk-grid">${(d.skills || [])
-        .map((g, k) => `<div class="sk" data-reveal style="--d:${k * 0.08}s"><h3>${esc(g.group)}</h3><div class="chips">${(g.items || []).map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div></div>`)
+        .map((g, k) => `<div class="sk" data-reveal style="--d:${k * 0.08}s"><div class="leds" aria-hidden="true">${Array.from({ length: 8 }, (_, j) => `<i style="--j:${j};--k:${k}"></i>`).join('')}</div><h3>${esc(g.group)}</h3><div class="chips">${(g.items || []).map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div></div>`)
         .join('')}</div></div>
       ${all.length ? `<div class="marquee" aria-hidden="true"><div class="track">${loop}${loop}</div></div>` : ''}`;
   };
 
   R.education = (d) => `<div class="wrap">
-      <div class="sec-head"><div data-reveal><span class="eyebrow">Education and learning</span><span class="sec-num"> — 06</span><h2>Always <em>learning</em>.</h2></div></div>
+      <div class="sec-head"><div data-reveal><span class="eyebrow">Education and learning</span><span class="sec-num"> — 06</span><h2>${md((d.headings || {}).education || 'Always *learning*.')}</h2></div></div>
       <div class="edu-grid">
         <div>${(d.education || [])
-          .map((e) => `<div class="edu" data-reveal><div class="per">${esc(e.period)}</div><h3>${esc(e.degree)}</h3><div class="fld">${esc(e.field)}</div><div class="sch">${esc(e.school)}</div>${has(e.score) ? `<span class="score">${esc(e.score)}</span>` : ''}</div>`)
+          .map((e) => `<div class="edu" data-reveal><div class="per">${esc(e.period)}</div><h3>${esc(e.degree)}</h3>${has(e.field) ? `<div class="fld">${esc(e.field)}</div>` : ''}<div class="sch">${esc(e.school)}</div>${has(e.score) ? `<span class="score">${esc(e.score)}</span>` : ''}</div>`)
           .join('')}</div>
         <div class="side-list" data-reveal style="--d:.15s">
-          ${(d.certifications || []).length ? `<h4>Certifications</h4><ul>${d.certifications.map((c) => `<li><div><b>${esc(c.title)}</b><small>${esc(c.issuer)}</small></div><span class="yr">${esc(c.year)}</span></li>`).join('')}</ul>` : ''}
+          ${(d.certifications || []).length ? `<h4>Certifications</h4><ul class="certs">${d.certifications.map((c, k) => has(c.image)
+            ? `<li class="cert has-img"><button class="cert-open" data-cert="${k}" aria-label="View certificate: ${esc(c.title)}"><span class="cert-thumb"><img src="${esc(resolve(c.image))}" alt="" loading="lazy"><i>${ico('eye')}</i></span><span class="cert-txt"><b>${esc(c.title)}</b><small>${esc([c.issuer, c.year].filter(has).join(' · '))}</small></span><span class="cert-view">View ${ico('up')}</span></button></li>`
+            : `<li class="cert"><div><b>${esc(c.title)}</b><small>${esc(c.issuer)}</small></div><span class="yr">${has(c.link) ? `<a href="${esc(c.link)}" target="_blank" rel="noopener" class="cert-verify">Verify ${ico('up')}</a>` : esc(c.year)}</span></li>`).join('')}</ul>` : ''}
           ${(d.workshops || []).length ? `<h4>Workshops</h4><ul>${d.workshops.map((c) => `<li><div><b>${esc(c.title)}</b><small>${esc(c.text)}</small></div><span class="yr">${esc(c.year)}</span></li>`).join('')}</ul>` : ''}
         </div>
       </div></div>`;
@@ -243,16 +298,26 @@
     const p = d.profile || {};
     return `<div class="wrap">
       <span class="eyebrow" data-reveal>Contact</span>
-      <h2 class="big">${splitWords("Let's build something.", false)}</h2>
+      <h2 class="big">${splitWords((d.headings || {}).contact || "Let's build something.", false)}</h2>
       ${has(p.email) ? `<div data-reveal><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)} ${ico('up')}</a></div>` : ''}
       <div class="contact-row" data-reveal style="--d:.15s">
         ${has(p.email) ? `<button class="pill" data-copy="${esc(p.email)}">${ico('copy')} Copy email</button>` : ''}
         ${p.showPhone && has(p.phone) ? `<a class="pill" href="tel:${esc(p.phone.replace(/\s/g, ''))}">${ico('phone')} ${esc(p.phone)}</a>` : ''}
         ${has(p.linkedin) ? `<a class="pill" href="${esc(p.linkedin)}" target="_blank" rel="noopener">${ico('linkedin')} LinkedIn</a>` : ''}
         ${has(p.github) ? `<a class="pill" href="${esc(p.github)}" target="_blank" rel="noopener">${ico('github')} GitHub</a>` : ''}
-        ${has(p.resume) ? `<button class="pill" data-resume>${ico('file')} View résumé</button>` : ''}
+        ${has(p.resume) ? `<button class="pill" data-resume>${ico('file')} View resume</button>` : ''}
         ${has(p.location) ? `<span class="pill">${ico('pin')} ${esc(p.location)}</span>` : ''}
-      </div></div>`;
+        ${has(p.email) ? `<button class="pill" data-vcard>${ico('user')} Save contact</button>` : ''}
+        <button class="pill" data-share>${ico('share')} Share portfolio</button>
+      </div>
+      ${has(p.email) ? `<form class="compose" data-reveal style="--d:.25s" novalidate>
+        <div class="cp-head"><span class="eyebrow">Write to me</span><small>Opens your email app with this message ready to send.</small></div>
+        <div class="cp-row"><label><span>Your name</span><input name="name" type="text" autocomplete="name" placeholder="Priya from Team Avionics"></label>
+        <label><span>Your email</span><input name="from" type="email" autocomplete="email" placeholder="priya@company.com"></label></div>
+        <label><span>Message</span><textarea name="msg" rows="4" placeholder="Hi ${esc((p.name || '').split(' ')[0])}, we have an opening for…"></textarea></label>
+        <div class="cp-foot"><span class="cp-err" aria-live="polite"></span><button class="btn btn-gold" type="submit">Compose email ${ico('mail')}</button></div>
+      </form>` : ''}
+      </div>`;
   };
 
   R.footer = (d) => {
@@ -287,7 +352,7 @@
   };
 
   /* ---------- behaviours re-bound after every render ---------- */
-  let io, roleTimer, dust;
+  let io, roleTimer, dust, wave;
   function afterRender() {
     // reveal on scroll
     if (io) io.disconnect();
@@ -303,6 +368,7 @@
             const el = e.target;
             if (el.id === 'hero' && document.body.classList.contains('is-loading')) return;
             el.classList.add('in');
+            $$('.eyebrow', el).forEach(decode);
             if (el.classList.contains('stat')) countUp($('.n', el));
             io.unobserve(el);
           }),
@@ -334,6 +400,13 @@
     // project cards
     $$('[data-project]').forEach((c) => c.addEventListener('click', () => openProject(+c.dataset.project)));
     $$('[data-resume]').forEach((b) => b.addEventListener('click', openResume));
+    $$('[data-filter]').forEach((b) => b.addEventListener('click', () => filterWork(b.dataset.filter)));
+    const cp = $('form.compose');
+    if (cp) cp.addEventListener('submit', compose);
+    bindSeal();
+    $$('[data-vcard]').forEach((b) => b.addEventListener('click', saveContact));
+    $$('[data-cert]').forEach((b) => b.addEventListener('click', () => openCert(+b.dataset.cert)));
+    $$('[data-share]').forEach((b) => b.addEventListener('click', share));
     $$('[data-copy]').forEach((b) =>
       b.addEventListener('click', async () => {
         try {
@@ -360,15 +433,85 @@
     onScroll();
   }
 
-  // scale each seal's ring text so it wraps the circle exactly once
+  /* project filter: fade out, collapse, fade the rest back in */
+  function filterWork(c) {
+    P.filter = c;
+    $$('[data-filter]').forEach((b) => { const on = b.dataset.filter === c; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    const cards = $$('.proj-grid .card');
+    cards.forEach((el) => el.classList.add('fading'));
+    setTimeout(() => {
+      cards.forEach((el) => {
+        el.classList.toggle('gone', c !== 'all' && el.dataset.cat !== c);
+        el.classList.add('in');
+      });
+      requestAnimationFrame(() => cards.forEach((el) => el.classList.remove('fading')));
+    }, 280);
+  }
+
+  /* email composer: builds a mailto link, nothing is sent from the page */
+  function compose(e) {
+    e.preventDefault();
+    const f = e.target, err = $('.cp-err', f), p = P.data.profile || {};
+    const name = f.name.value.trim(), from = f.from.value.trim(), msg = f.msg.value.trim();
+    if (!msg) { err.textContent = 'Write a short message first.'; f.msg.focus(); return; }
+    if (from && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) { err.textContent = 'That email address looks incomplete.'; f.from.focus(); return; }
+    err.textContent = '';
+    const subject = `Hello from ${name || 'your portfolio'}`;
+    const body = `${msg}\n\n— ${name || ''}${from ? ' (' + from + ')' : ''}`;
+    location.href = `mailto:${p.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    toast('Opening your email app…');
+  }
+  document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('form.compose')) { const er = $('.cp-err'); if (er) er.textContent = ''; } });
+
+  /* live sEMG-style trace behind the numbers band */
+  function signal(cv) {
+    if (!cv) return { stop() {} };
+    const ctx = cv.getContext('2d');
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    let w, h, run = true, vis = true, raf, t = 0;
+    const size = () => { w = cv.clientWidth; h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    size();
+    const rgb = cssVar('--accent-rgb', '233,180,76');
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+    const buf = [];
+    const sample = (k) => {
+      const burst = Math.max(0, Math.sin(k * 0.012)) ** 6 + 0.35 * Math.max(0, Math.sin(k * 0.031 + 1.3)) ** 10;
+      return (0.06 + burst) * (rnd() * 1.6 + Math.sin(k * 0.9) * 0.4);
+    };
+    const draw = () => {
+      ctx.clearRect(0, 0, w, h);
+      while (buf.length < w / 2 + 2) buf.push(sample(t++));
+      ctx.beginPath();
+      buf.forEach((v, i) => { const x = i * 2, y = h / 2 + v * h * 0.42; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.strokeStyle = `rgba(${rgb},.28)`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    };
+    const ro = new ResizeObserver(() => { size(); buf.length = 0; draw(); });
+    ro.observe(cv);
+    if (P.reduced) { draw(); return { stop() { ro.disconnect(); } }; }
+    const ob = new IntersectionObserver(([e]) => (vis = e.isIntersecting));
+    ob.observe(cv);
+    (function loop() {
+      if (!run) return;
+      raf = requestAnimationFrame(loop);
+      if (!vis) return;
+      buf.splice(0, 2);
+      draw();
+    })();
+    return { stop() { run = false; cancelAnimationFrame(raf); ro.disconnect(); ob.disconnect(); } };
+  }
+
+  // scale each ring's text so it wraps its circle exactly once
   function fitRings() {
-    $$('.seal svg.ring text').forEach((t) => {
+    $$('.seal svg.ring text, svg .ring-t').forEach((t) => {
       t.style.fontSize = '';
       for (let k = 0; k < 3; k++) {
         const len = t.getComputedTextLength();
         if (!len) return;
         const fs = parseFloat(getComputedStyle(t).fontSize);
-        t.style.fontSize = (fs * 532) / len + 'px';
+        t.style.fontSize = (fs * (parseFloat(t.dataset.len) || 532)) / len + 'px';
       }
     });
   }
@@ -421,8 +564,12 @@
       x = e.clientX;
       y = e.clientY;
       c.classList.add('on');
-      const t = e.target.closest && e.target.closest('a, button, .card, input, textarea, select, label');
+      const t = e.target.closest && e.target.closest('a, button, .card, input, textarea, select, label, .chip-g');
       c.classList.toggle('big', !!t);
+      const lab = e.target.closest && (e.target.closest('.card') ? 'Open' : e.target.closest('.chip-g') ? 'Power' : '');
+      c.dataset.label = lab || '';
+      c.classList.toggle('label', !!lab);
+      spark(x, y);
     });
     document.addEventListener('pointerleave', () => c.classList.remove('on'));
     (function loop() {
@@ -431,6 +578,183 @@
       c.style.transform = `translate(${cx}px, ${cy}px)`;
       requestAnimationFrame(loop);
     })();
+  }
+
+  /* soft gold trail behind the pointer */
+  let sparkCtx, sparks = [], sparkRun = false, lastSpark = 0;
+  function spark(x, y) {
+    if (!fine || P.reduced || document.body.classList.contains('editing')) return;
+    const now = performance.now();
+    if (now - lastSpark < 22) return;
+    lastSpark = now;
+    if (!sparkCtx) {
+      const cv = document.createElement('canvas');
+      cv.id = 'trail';
+      cv.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(cv);
+      sparkCtx = cv.getContext('2d');
+      const fit = () => { const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; sparkCtx.setTransform(d, 0, 0, d, 0, 0); };
+      fit();
+      addEventListener('resize', fit);
+    }
+    sparks.push({ x, y, vx: (Math.random() - 0.5) * 0.6, vy: Math.random() * 0.6 + 0.2, life: 1, r: Math.random() * 1.6 + 0.6 });
+    if (sparks.length > 60) sparks.shift();
+    if (!sparkRun) { sparkRun = true; requestAnimationFrame(drawSparks); }
+  }
+  function drawSparks() {
+    const ctx = sparkCtx, rgb = cssVar('--accent-rgb', '233,180,76');
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    sparks = sparks.filter((p) => (p.life -= 0.025) > 0);
+    for (const p of sparks) {
+      p.x += p.vx; p.y += p.vy;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * p.life, 0, 6.283);
+      ctx.fillStyle = `rgba(${rgb},${0.7 * p.life})`; ctx.fill();
+    }
+    if (sparks.length) requestAnimationFrame(drawSparks); else sparkRun = false;
+  }
+
+  /* text decoding effect for small labels */
+  const GLYPHS = '01<>/[]{}#%&*+=ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function decode(el) {
+    if (P.reduced || el.dataset.decoded) return;
+    el.dataset.decoded = 1;
+    const target = el.textContent;
+    let f = 0;
+    const total = 22;
+    const tick = () => {
+      f++;
+      const keep = Math.floor((f / total) * target.length);
+      el.textContent = target.split('').map((ch, i) => (i < keep || ch === ' ' ? ch : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join('');
+      if (f < total) setTimeout(tick, 34); else el.textContent = target;
+    };
+    tick();
+  }
+
+  /* hero seal: 3D tilt on pointer, tap the chip for a power-up burst */
+  function bindSeal() {
+    const side = $('#hero .hero-side'), svg = $('#hero .seal-board');
+    if (!svg) return;
+    if (fine && !P.reduced) {
+      $('#hero').addEventListener('pointermove', (e) => {
+        const r = side.getBoundingClientRect();
+        const x = (e.clientX - (r.left + r.width / 2)) / innerWidth, y = (e.clientY - (r.top + r.height / 2)) / innerHeight;
+        svg.style.transform = `perspective(1000px) rotateY(${x * 16}deg) rotateX(${-y * 16}deg)`;
+      });
+      $('#hero').addEventListener('pointerleave', () => (svg.style.transform = ''));
+    }
+    const g = $('.chip-g', svg);
+    const fire = () => {
+      if (svg.classList.contains('boost')) return;
+      svg.classList.add('boost');
+      const NS = 'http://www.w3.org/2000/svg';
+      $$('path.trace', svg).forEach((path, i) => {
+        const c = document.createElementNS(NS, 'circle');
+        c.setAttribute('r', '3.2');
+        c.setAttribute('class', 'pulse burst');
+        const m = document.createElementNS(NS, 'animateMotion');
+        m.setAttribute('dur', (0.7 + (i % 4) * 0.08) + 's');
+        m.setAttribute('begin', 'indefinite');
+        m.setAttribute('fill', 'freeze');
+        const mp = document.createElementNS(NS, 'mpath');
+        mp.setAttribute('href', '#' + path.id);
+        m.appendChild(mp); c.appendChild(m); svg.appendChild(c);
+        try { m.beginElement(); } catch (e) {}
+        setTimeout(() => c.remove(), 1200);
+      });
+      const hint = $('#hero .seal-hint');
+      if (hint) hint.classList.add('used');
+      setTimeout(() => svg.classList.remove('boost'), 1500);
+    };
+    g.addEventListener('click', fire);
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(); } });
+    if (!P.reduced) setTimeout(() => { if (document.body.contains(svg) && !document.body.classList.contains('editing')) fire(); }, document.body.classList.contains('is-loading') ? 3600 : 2400);
+  }
+
+  /* certificate viewer: full-screen image with previous / next across certificates that have images */
+  let lb = null;
+  function openCert(k) {
+    const list = (P.data.certifications || []).map((c, i) => ({ c, i })).filter((x) => has(x.c.image));
+    let pos = list.findIndex((x) => x.i === k);
+    if (pos < 0) return;
+    if (lb) lb.el.remove();
+    const el = document.createElement('div');
+    el.className = 'cv';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Certificate');
+    lb = { el, last: document.activeElement };
+    const show = () => {
+      const { c } = list[pos];
+      el.innerHTML = `<div class="cv-bar"><div class="cv-t"><span class="eyebrow">Certificate${list.length > 1 ? ` · ${pos + 1} / ${list.length}` : ''}</span><b>${esc(c.title)}</b><small>${esc([c.issuer, c.year].filter(has).join(' · '))}</small></div>
+          <div class="cv-act">${has(c.link) ? `<a class="rv-b" href="${esc(c.link)}" target="_blank" rel="noopener" aria-label="Verify certificate" title="Verify">${ico('link')}</a>` : ''}<button class="rv-b" data-x aria-label="Close">${ico('x')}</button></div></div>
+        <div class="cv-stage">${list.length > 1 ? `<button class="cv-nav prev" data-d="-1" aria-label="Previous certificate">${ico('left')}</button>` : ''}
+          <img src="${esc(resolve(c.image))}" alt="${esc(c.title)} certificate">
+          ${list.length > 1 ? `<button class="cv-nav next" data-d="1" aria-label="Next certificate">${ico('right')}</button>` : ''}</div>`;
+      $('[data-x]', el).onclick = closeCert;
+      $$('[data-d]', el).forEach((b) => (b.onclick = () => step(+b.dataset.d)));
+      $('.cv-stage', el).onclick = (e) => { if (e.target.classList.contains('cv-stage')) closeCert(); };
+      $('[data-x]', el).focus();
+    };
+    const step = (d) => { pos = (pos + d + list.length) % list.length; show(); };
+    lb.step = step;
+    document.body.appendChild(el);
+    document.body.style.overflow = 'hidden';
+    show();
+    requestAnimationFrame(() => el.classList.add('open'));
+  }
+  function closeCert() {
+    if (!lb) return;
+    const { el, last } = lb;
+    lb = null;
+    el.classList.remove('open');
+    setTimeout(() => el.remove(), 400);
+    document.body.style.overflow = '';
+    if (last && last.focus) last.focus();
+  }
+
+  /* recruiters can save the contact card to their phone */
+  function saveContact() {
+    const p = P.data.profile || {};
+    const [first, ...rest] = (p.name || '').split(' ');
+    const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${rest.join(' ')};${first};;;`, `FN:${p.name || ''}`, `TITLE:${p.title || ''}`];
+    if (p.email) lines.push(`EMAIL;TYPE=INTERNET:${p.email}`);
+    if (p.showPhone && p.phone) lines.push(`TEL;TYPE=CELL:${p.phone}`);
+    if (p.linkedin) lines.push(`URL:${p.linkedin}`);
+    lines.push(`URL:${location.origin}${location.pathname}`);
+    if (p.location) lines.push(`ADR;TYPE=HOME:;;;${p.location};;;`);
+    lines.push('END:VCARD');
+    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/vcard' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${(p.name || 'contact').replace(/\s+/g, '_')}.vcf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast('Contact card saved');
+  }
+  async function share() {
+    const p = P.data.profile || {};
+    const url = location.origin + location.pathname;
+    try {
+      if (navigator.share) { await navigator.share({ title: document.title, text: `${p.name} — ${p.title}`, url }); return; }
+      await navigator.clipboard.writeText(url);
+      toast('Link copied');
+    } catch (e) { if (e && e.name !== 'AbortError') toast(url, 4000); }
+  }
+
+  /* right-side section dots + back-to-top ring */
+  const DOTS = [['hero', 'Intro'], ['about', 'About'], ['journey', 'Journey'], ['work', 'Work'], ['experience', 'Experience'], ['skills', 'Skills'], ['education', 'Education'], ['contact', 'Contact']];
+  function initDots() {
+    if ($('#dots')) return;
+    const nav = document.createElement('nav');
+    nav.id = 'dots';
+    nav.setAttribute('aria-label', 'Sections');
+    nav.innerHTML = DOTS.map(([id, l]) => `<a href="#${id === 'hero' ? 'top' : id}" data-dot="${id}"><span>${l}</span><i></i></a>`).join('');
+    document.body.appendChild(nav);
+    const top = document.createElement('a');
+    top.id = 'ring-top';
+    top.href = '#top';
+    top.setAttribute('aria-label', 'Back to top');
+    top.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" class="bg"/><circle cx="24" cy="24" r="21" class="fg"/></svg>${ico('chevUp')}`;
+    document.body.appendChild(top);
   }
 
   function goldDust(cv) {
@@ -447,6 +771,7 @@
     };
     size();
     const N = Math.round(Math.min(70, (w * h) / 16000));
+    const rgb = cssVar('--accent-rgb', '227,179,92');
     const ps = Array.from({ length: N }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.4 + 0.3, v: Math.random() * 0.25 + 0.05, a: Math.random() * 0.5 + 0.15, t: Math.random() * 6 }));
     const ro = new ResizeObserver(size);
     ro.observe(cv);
@@ -467,7 +792,7 @@
         }
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, 6.283);
-        ctx.fillStyle = `rgba(227,179,92,${p.a * (0.6 + 0.4 * Math.sin(p.t * 3))})`;
+        ctx.fillStyle = `rgba(${rgb},${p.a * (0.6 + 0.4 * Math.sin(p.t * 3))})`;
         ctx.fill();
       }
     })();
@@ -478,6 +803,14 @@
   function onScroll() {
     const y = scrollY, H = document.documentElement.scrollHeight - innerHeight;
     $('#progress').style.transform = `scaleX(${H > 0 ? y / H : 0})`;
+    const rt = $('#ring-top');
+    if (rt) {
+      rt.classList.toggle('show', y > innerHeight * 0.8);
+      $('.fg', rt).style.strokeDashoffset = (132 * (1 - (H > 0 ? y / H : 0))).toFixed(1);
+    }
+    let dot = 'hero';
+    DOTS.forEach(([id]) => { const s = document.getElementById(id); if (s && s.offsetParent !== null && s.getBoundingClientRect().top < innerHeight * 0.45) dot = id; });
+    $$('#dots a').forEach((a) => a.classList.toggle('on', a.dataset.dot === dot));
     $('#nav').classList.toggle('scrolled', y > 40);
     const tl = $('.tl');
     if (tl) {
@@ -493,6 +826,29 @@
       if (s && s.getBoundingClientRect().top < innerHeight * 0.4) cur = id;
     });
     $$('#nav ul a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + cur));
+    if (!navHover) moveInd($('#nav ul a.active'));
+  }
+  let navHover = false;
+  function moveInd(a) {
+    const ind = $('.nav-ind');
+    if (!ind) return;
+    if (!a || a.classList.contains('nav-cta')) { ind.style.opacity = 0; return; }
+    const ul = a.closest('ul').getBoundingClientRect(), r = a.getBoundingClientRect();
+    ind.style.opacity = 1;
+    ind.style.transform = `translateX(${r.left - ul.left}px)`;
+    ind.style.width = r.width + 'px';
+  }
+  function initNavInd() {
+    const ul = $('#nav ul');
+    if (!ul || $('.nav-ind')) return;
+    const ind = document.createElement('li');
+    ind.className = 'nav-ind';
+    ind.setAttribute('aria-hidden', 'true');
+    ul.appendChild(ind);
+    $$('#nav ul a').forEach((a) => {
+      a.addEventListener('pointerenter', () => { navHover = true; moveInd(a); });
+      a.addEventListener('pointerleave', () => { navHover = false; moveInd($('#nav ul a.active')); });
+    });
   }
 
   /* project modal with gallery */
@@ -554,7 +910,7 @@
   P.closeModal = closeModal;
 
 
-  /* ---------- résumé viewer: full-screen reader, download is optional ---------- */
+  /* ---------- resume viewer: full-screen reader, download is optional ---------- */
   const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
   let rv = null;
   const loadScript = (src) => new Promise((res, rej) => {
@@ -576,9 +932,9 @@
     el.className = 'rv';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'Résumé');
+    el.setAttribute('aria-label', 'Resume');
     el.innerHTML = `<div class="rv-bar">
-        <div class="rv-t"><span class="eyebrow">Résumé</span><b>${esc(p.name)}</b></div>
+        <div class="rv-t"><span class="eyebrow">Resume</span><b>${esc(p.name)}</b></div>
         <div class="rv-act">
           <button class="rv-b rv-z" data-z="-1" aria-label="Zoom out">−</button>
           <span class="rv-zl">100%</span>
@@ -586,7 +942,7 @@
           <button class="rv-b" data-dl aria-label="Download PDF" title="Download PDF">${ico('download')}</button>
           <button class="rv-b" data-x aria-label="Close">${ico('x')}</button>
         </div></div>
-      <div class="rv-body"><div class="rv-pages"><div class="rv-msg"><span class="rv-spin"></span>Opening résumé…</div></div>
+      <div class="rv-body"><div class="rv-pages"><div class="rv-msg"><span class="rv-spin"></span>Opening resume…</div></div>
         <div class="rv-foot"><button class="btn btn-gold" data-dl>Download PDF ${ico('download')}</button></div></div>`;
     document.body.appendChild(el);
     document.body.style.overflow = 'hidden';
@@ -610,12 +966,12 @@
     } catch (e) {
       if (!rv) return;
       if (e.missing) {
-        pages.innerHTML = `<div class="rv-msg">The résumé file could not be found on the site.<br><small>Upload it again from edit mode, or add it to the repo at <code>${esc(p.resume)}</code>.</small></div>`;
+        pages.innerHTML = `<div class="rv-msg">The resume file could not be found on the site.<br><small>Upload it again from edit mode, or add it to the repo at <code>${esc(p.resume)}</code>.</small></div>`;
         $$('[data-dl]', el).forEach((b) => (b.disabled = true));
       } else {
         // library blocked or failed: fall back to the browser's own PDF reader
         const src = rv.blob ? URL.createObjectURL(rv.blob) : url;
-        pages.innerHTML = `<iframe class="rv-frame" src="${esc(src)}" title="Résumé"></iframe>`;
+        pages.innerHTML = `<iframe class="rv-frame" src="${esc(src)}" title="Resume"></iframe>`;
       }
     }
   }
@@ -664,7 +1020,7 @@
     a.click();
     a.remove();
     if (rv.blob) setTimeout(() => URL.revokeObjectURL(url), 4000);
-    toast('Downloading résumé');
+    toast('Downloading resume');
   }
   function closeResume(fromHistory) {
     if (!rv) return;
@@ -701,11 +1057,11 @@
       pl.classList.add('done');
       document.body.classList.remove('is-loading');
       try { sessionStorage.setItem('pl-seen', '1'); } catch (e) {}
-      setTimeout(() => $('#hero').classList.add('in'), 250);
-      setTimeout(() => (pl.style.display = 'none'), 1300);
+      setTimeout(() => $('#hero').classList.add('in'), 150);
+      setTimeout(() => (pl.style.display = 'none'), 1100);
     };
     pl.addEventListener('click', finish);
-    setTimeout(finish, P.reduced ? 0 : seen ? 900 : 2500);
+    setTimeout(finish, P.reduced ? 0 : seen ? 500 : 1500);
   }
 
   async function boot() {
@@ -718,10 +1074,14 @@
     P.render();
     preloader();
     initCursor();
+    initNavInd();
+    initDots();
+    onScroll();
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', onScroll);
     addEventListener('keydown', (e) => {
       if (rv && e.key === 'Escape') { closeResume(); return; }
+      if (lb) { if (e.key === 'Escape') closeCert(); if (e.key === 'ArrowRight') lb.step(1); if (e.key === 'ArrowLeft') lb.step(-1); return; }
       if ($('#modal').hidden) return;
       if (e.key === 'Escape') closeModal();
       if (e.key === 'ArrowRight') slide(1);
